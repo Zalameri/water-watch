@@ -12,6 +12,7 @@
 5. `internal/server` يقدّم API صغير والواجهة (HTML/JS بدون مكتبات) من داخل البرنامج نفسه.
 
 ## الملفات المهمة
+- `cmd/water-watch/main.go`: نقطة التشغيل (العنوان `-addr` وملف القاعدة `-db`)
 - `internal/analysis/analysis.go`: الحساب والكشف (دوال نقية سهلة الاختبار)
 - `internal/store/store.go`: قاعدة البيانات + بيانات الديمو
 - `internal/server/server.go`: المسارات والـ headers الأمنية

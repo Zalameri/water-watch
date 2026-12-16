@@ -1,4 +1,4 @@
 *.db
 *.db-journal
-water-watch
+/water-watch
 /bin/
