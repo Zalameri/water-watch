@@ -1,2 +1,53 @@
-# water-watch
-Water Watch (مراقب الماء): Go + SQLite web app that turns water-meter readings into daily usage and flags spikes and possible leaks, Arabic UI, installable PWA.
+# Water Watch — مراقب الماء
+
+A small self-hosted web app (Go + SQLite) that turns your water-meter readings into daily usage and tells you,
+in Arabic, when usage looks unusual or like a possible leak.
+
+![Water Watch on a phone, demo data](docs/phone.png)
+
+*Screenshot taken from the running app with the built-in demo data (generated, not real measurements).*
+
+## What it does
+- Add a meter reading (date + cumulative m³) every few days. The meter only counts up, so readings that go backwards are rejected.
+- Computes average use per day between readings, a monthly estimate, and an optional cost estimate from a price per m³ you type in.
+- **Finds two kinds of problems** and explains them:
+  - **Spike**: one period far above your usual use (robust z-score from the median and MAD, and at least 1.5× normal).
+  - **Sustained rise**: the latest periods are all at least 1.3× your earlier normal, which is the pattern of a leak (a dripping tap, a running cistern).
+- Needs at least 7 readings (6 intervals) before it judges anything, and says so.
+- Demo mode: one button loads a generated household (about 90 days, one spike, a slow leak at the end); one button removes only the demo rows.
+- Arabic / right-to-left UI, installable as a PWA (manifest, 192/512 icons, service worker for the app shell).
+
+It is **not** a plumbing diagnosis; the app says so. The analysis compares your usage with your own history; it uses no outside statistics.
+
+## Run it
+Needs Go (the version in `go.mod`).
+```
+go run ./cmd/water-watch            # http://127.0.0.1:8080, data in ./waterwatch.db
+go run ./cmd/water-watch -addr 0.0.0.0:8080   # reach it from a phone on the same Wi-Fi
+```
+Install on a phone: open the address in the phone browser, then Add to Home Screen. A PWA needs HTTPS or localhost to install
+(service workers), so installing from a plain `http://192.168...` address may not be offered by your browser; this is untested here.
+The app shell opens offline, but the data lives in the server's database, so numbers need the server.
+
+## Tests
+```
+go vet ./... && go test ./...
+```
+Covers the statistics (table-style cases for spikes, sustained rises, irregular gaps, too little data), the store (validation,
+monotone check, duplicates, SQL-injection string, idempotent migration, demo seed/clear) and the HTTP API (status codes,
+body limits, security headers, manifest and icons, demo flow end to end). CI runs gofmt, vet, test and build.
+
+## Architecture
+```
+cmd/water-watch        main: flags, http.Server with timeouts
+internal/analysis      pure functions: Intervals(), Analyze()  (no I/O, easy to test)
+internal/store         SQLite via modernc.org/sqlite (pure Go), parameterised queries, demo data
+internal/server        net/http routes + embedded web app (go:embed), security headers (CSP)
+internal/server/web    vanilla JS UI, no build step; user text is inserted with textContent only
+```
+API: `GET/POST /api/readings`, `DELETE /api/readings/{id}`, `GET /api/analysis?price=`, `POST/DELETE /api/demo`.
+
+## Limits (honest)
+- Single household, no accounts or login: run it for yourself on a trusted network.
+- Thresholds (3.5 robust z, 1.5×, 1.3×) are sensible defaults, not tuned on real meter data.
+- Readings every few days work best; one reading a month gives too few intervals.

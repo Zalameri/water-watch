@@ -1,0 +1,197 @@
+'use strict';
+// Water Watch UI. Everything user-supplied is inserted with textContent (never innerHTML).
+
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat('ar-SA-u-nu-latn', { maximumFractionDigits: 3 });
+const ERRORS = {
+  bad_date: 'اكتبي التاريخ بشكل صحيح.',
+  future_date: 'التاريخ في المستقبل.',
+  bad_value: 'القراءة لازم تكون رقم من 0 إلى 10,000,000.',
+  not_monotone: 'العداد يزيد دائماً: هذي القراءة ما تتناسب مع القراءات اللي قبلها وبعدها.',
+  duplicate: 'عندك قراءة بنفس التاريخ.',
+  bad_json: 'ما قدرت أقرأ البيانات.',
+  not_empty: 'البيانات التجريبية تتحمّل فقط إذا ما عندك قراءات.',
+};
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'error'), { code: data.code });
+  return data;
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+const iso = (d) => `\u2066${d}\u2069`; // keep dates left-to-right inside Arabic text
+
+function findingText(f) {
+  switch (f.type) {
+    case 'spike':
+      return {
+        title: 'يوم أو فترة استهلاك مرتفع',
+        body: `بين ${iso(f.from)} و${iso(f.to)} كان الاستهلاك ${nf.format(f.perDay)} م³ باليوم، والمعتاد عندك ${nf.format(f.baseline)}. ` +
+          'إذا كان عندك ضيوف أو غسيل كثير فهذا طبيعي، وإلا راجعي الصنابير والخزان.',
+        warn: true,
+      };
+    case 'sustained_rise':
+      return {
+        title: 'ارتفاع مستمر: احتمال تسريب',
+        body: `من ${iso(f.from)} والاستهلاك ثابت على ${nf.format(f.perDay)} م³ باليوم، والمعتاد قبلها ${nf.format(f.baseline)}. ` +
+          'الاستهلاك اللي يبقى مرتفع بدون ما ينزل علامة على تسريب (حنفية تقطر أو سيفون يسرّب). اقفلي كل الصنابير وشوفي هل العداد يتحرك.',
+        warn: true,
+      };
+    default:
+      return { title: 'ملاحظة', body: '', warn: false };
+  }
+}
+
+function renderSummary(a, price) {
+  const box = $('summary');
+  box.replaceChildren();
+  const cards = [
+    ['متوسط اليوم', a.summary.avgPerDay ? `${nf.format(a.summary.avgPerDay)} م³` : '—'],
+    ['تقدير الشهر', a.summary.monthlyEstimate ? `${nf.format(a.summary.monthlyEstimate)} م³` : '—'],
+  ];
+  if (a.monthlyCost !== undefined && price) cards.push(['تكلفة الشهر التقريبية', nf.format(a.monthlyCost)]);
+  for (const [label, value] of cards) {
+    const c = el('div', undefined, 'card');
+    c.append(el('b', value), el('span', label));
+    box.append(c);
+  }
+}
+
+function renderFindings(a) {
+  const ul = $('findings');
+  ul.replaceChildren();
+  if (!a.enough) {
+    const need = a.minReadings;
+    ul.append(el('li', `أحتاج ${need} قراءات على الأقل عشان أحكم (عندك ${a.summary.readings}).`));
+    return;
+  }
+  if (a.findings.length === 0) {
+    ul.append(el('li', 'استهلاكك ثابت ومرتّب، ما لقيت شي غريب. ✅'));
+    return;
+  }
+  for (const f of a.findings) {
+    const t = findingText(f);
+    const li = el('li', undefined, t.warn ? 'warn' : '');
+    li.append(el('strong', t.title), el('span', t.body));
+    ul.append(li);
+  }
+}
+
+function renderChart(a) {
+  const box = $('chart');
+  box.replaceChildren();
+  const iv = a.intervals;
+  if (iv.length === 0) { box.append(el('p', 'الرسم يظهر بعد قراءتين.')); return; }
+  const W = 360, H = 180, padL = 8, padB = 22, padT = 8;
+  const max = Math.max(...iv.map((x) => x.perDay)) || 1;
+  const bw = (W - padL * 2) / iv.length;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'أعمدة الاستهلاك اليومي بين القراءات');
+  const flagged = (x) => a.findings.some((f) => x.from >= f.from && x.to <= f.to);
+  iv.forEach((x, i) => {
+    const h = ((H - padB - padT) * x.perDay) / max;
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', String(padL + i * bw + 1));
+    r.setAttribute('y', String(H - padB - h));
+    r.setAttribute('width', String(Math.max(bw - 2, 1)));
+    r.setAttribute('height', String(h));
+    r.setAttribute('class', flagged(x) ? 'bar alert' : 'bar');
+    const title = document.createElementNS(NS, 'title');
+    title.textContent = `${x.from} → ${x.to}: ${nf.format(x.perDay)} م³/يوم`;
+    r.append(title);
+    svg.append(r);
+  });
+  const axis = document.createElementNS(NS, 'line');
+  axis.setAttribute('x1', '0'); axis.setAttribute('x2', String(W));
+  axis.setAttribute('y1', String(H - padB)); axis.setAttribute('y2', String(H - padB));
+  axis.setAttribute('class', 'axis');
+  svg.append(axis);
+  for (const [txt, x, anchor] of [[iv[0].from, padL, 'start'], [iv[iv.length - 1].to, W - padL, 'end']]) {
+    const t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', String(x)); t.setAttribute('y', String(H - 6));
+    t.setAttribute('text-anchor', anchor); t.setAttribute('class', 'tick');
+    t.textContent = txt;
+    svg.append(t);
+  }
+  box.append(svg);
+}
+
+function renderReadings(list) {
+  const ul = $('readings');
+  ul.replaceChildren();
+  if (list.length === 0) { ul.append(el('li', 'ما في قراءات بعد.')); return; }
+  for (const r of [...list].reverse()) {
+    const li = el('li');
+    li.append(el('span', `${iso(r.date)}  —  ${nf.format(r.value)} م³${r.demo ? ' (تجريبي)' : ''}`));
+    const b = el('button', '✕', 'del');
+    b.type = 'button';
+    b.setAttribute('aria-label', `احذفي قراءة ${r.date}`);
+    b.addEventListener('click', async () => { await api('DELETE', `/api/readings/${r.id}`); refresh(); });
+    li.append(b);
+    ul.append(li);
+  }
+}
+
+function getPrice() {
+  const v = parseFloat($('price').value);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+async function refresh() {
+  try {
+    const price = getPrice();
+    const [a, list] = await Promise.all([api('GET', '/api/analysis' + (price ? `?price=${price}` : '')), api('GET', '/api/readings')]);
+    $('offline').hidden = true;
+    $('demo-banner').hidden = !a.demo;
+    $('load-demo').hidden = list.length > 0;
+    renderSummary(a, price);
+    renderFindings(a);
+    renderChart(a);
+    renderReadings(list);
+  } catch (e) {
+    $('offline').hidden = false;
+  }
+}
+
+$('add-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const msg = $('form-msg');
+  msg.textContent = '';
+  const date = $('date').value;
+  const value = parseFloat($('value').value);
+  if (!date || !Number.isFinite(value)) { msg.textContent = 'اكتبي التاريخ والقراءة.'; return; }
+  try {
+    await api('POST', '/api/readings', { date, value });
+    $('value').value = '';
+    refresh();
+  } catch (e) {
+    msg.textContent = ERRORS[e.code] || 'صار خطأ، جرّبي مرة ثانية.';
+  }
+});
+
+$('load-demo').addEventListener('click', async () => { try { await api('POST', '/api/demo'); } catch (e) { $('form-msg').textContent = ERRORS[e.code] || ''; } refresh(); });
+$('clear-demo').addEventListener('click', async () => { await api('DELETE', '/api/demo'); refresh(); });
+$('price').addEventListener('change', () => { try { localStorage.setItem('ww-price', $('price').value); } catch (e) { /* storage may be blocked */ } refresh(); });
+
+(function init() {
+  $('date').value = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+  try { const p = localStorage.getItem('ww-price'); if (p) $('price').value = p; } catch (e) { /* ignore */ }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  refresh();
+})();

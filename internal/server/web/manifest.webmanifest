@@ -1,0 +1,16 @@
+{
+  "name": "مراقب الماء — Water Watch",
+  "short_name": "مراقب الماء",
+  "description": "سجّلي قراءة عداد الماء وشوفي إذا في استهلاك غير طبيعي أو تسريب محتمل",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f9fb",
+  "theme_color": "#0e7490",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

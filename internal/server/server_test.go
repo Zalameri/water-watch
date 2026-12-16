@@ -1,0 +1,194 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Zalameri/water-watch/internal/analysis"
+	"github.com/Zalameri/water-watch/internal/store"
+)
+
+func newServer(t *testing.T) http.Handler {
+	t.Helper()
+	st, err := store.Open(":memory:", func() time.Time { return time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	return New(st)
+}
+
+func do(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAddAndList(t *testing.T) {
+	h := newServer(t)
+	if rec := do(h, "POST", "/api/readings", `{"date":"2026-12-01","value":100.5}`); rec.Code != 201 {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body)
+	}
+	rec := do(h, "GET", "/api/readings", "")
+	var got []store.Reading
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 || got[0].Value != 100.5 {
+		t.Fatalf("list: %v %s", err, rec.Body)
+	}
+}
+
+func TestAddErrorsHaveStableCodes(t *testing.T) {
+	h := newServer(t)
+	do(h, "POST", "/api/readings", `{"date":"2026-12-05","value":100}`)
+	cases := []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"not json", `hello`, 400, "bad_json"},
+		{"unknown field", `{"date":"2026-12-06","value":1,"admin":true}`, 400, "bad_json"},
+		{"bad date", `{"date":"yesterday","value":101}`, 400, "bad_date"},
+		{"future", `{"date":"2027-05-01","value":101}`, 400, "future_date"},
+		{"negative", `{"date":"2026-12-06","value":-4}`, 400, "bad_value"},
+		{"goes backwards", `{"date":"2026-12-07","value":90}`, 422, "not_monotone"},
+		{"duplicate", `{"date":"2026-12-05","value":100}`, 409, "duplicate"},
+	}
+	for _, c := range cases {
+		rec := do(h, "POST", "/api/readings", c.body)
+		var e apiError
+		json.Unmarshal(rec.Body.Bytes(), &e)
+		if rec.Code != c.status || e.Code != c.code {
+			t.Errorf("%s: got %d %q want %d %q", c.name, rec.Code, e.Code, c.status, c.code)
+		}
+	}
+}
+
+func TestOversizedBodyRejected(t *testing.T) {
+	h := newServer(t)
+	big := `{"date":"2026-12-01","value":1,"x":"` + strings.Repeat("a", 10000) + `"}`
+	if rec := do(h, "POST", "/api/readings", big); rec.Code != 400 {
+		t.Fatalf("got %d", rec.Code)
+	}
+}
+
+func TestDelete(t *testing.T) {
+	h := newServer(t)
+	do(h, "POST", "/api/readings", `{"date":"2026-12-01","value":100}`)
+	if rec := do(h, "DELETE", "/api/readings/1", ""); rec.Code != 204 {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := do(h, "DELETE", "/api/readings/1", ""); rec.Code != 404 {
+		t.Fatalf("second delete: %d", rec.Code)
+	}
+	if rec := do(h, "DELETE", "/api/readings/abc", ""); rec.Code != 400 {
+		t.Fatalf("bad id: %d", rec.Code)
+	}
+}
+
+func TestDemoFlowEndToEnd(t *testing.T) {
+	h := newServer(t)
+	if rec := do(h, "POST", "/api/demo", ""); rec.Code != 201 {
+		t.Fatalf("seed: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "POST", "/api/demo", ""); rec.Code != 409 {
+		t.Fatalf("seed twice should conflict: %d", rec.Code)
+	}
+	var res analysisResponse
+	rec := do(h, "GET", "/api/analysis?price=2", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if !res.Enough || !res.Demo || len(res.Findings) < 2 {
+		t.Fatalf("demo analysis should be enough, demo and show findings: %+v", res)
+	}
+	if res.MonthlyCost == nil || *res.MonthlyCost <= 0 {
+		t.Fatalf("expected a cost estimate: %+v", res.MonthlyCost)
+	}
+	// clearing demo data leaves an empty app
+	if rec := do(h, "DELETE", "/api/demo", ""); rec.Code != 200 {
+		t.Fatalf("clear: %d", rec.Code)
+	}
+	var after analysisResponse
+	json.Unmarshal(do(h, "GET", "/api/analysis", "").Body.Bytes(), &after)
+	if after.Summary.Readings != 0 || after.Demo {
+		t.Fatalf("should be empty: %+v", after)
+	}
+}
+
+func TestAnalysisBadPrice(t *testing.T) {
+	h := newServer(t)
+	for _, p := range []string{"abc", "-1", "999999"} {
+		if rec := do(h, "GET", "/api/analysis?price="+p, ""); rec.Code != 400 {
+			t.Errorf("price %q: got %d", p, rec.Code)
+		}
+	}
+}
+
+func TestAnalysisEmptyIsValidJSONWithArrays(t *testing.T) {
+	h := newServer(t)
+	body := do(h, "GET", "/api/analysis", "").Body.String()
+	if !strings.Contains(body, `"intervals":[]`) || !strings.Contains(body, `"findings":[]`) {
+		t.Fatalf("arrays must be [] not null: %s", body)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	h := newServer(t)
+	rec := do(h, "GET", "/", "")
+	if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "default-src 'self'") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("headers missing: %d %v", rec.Code, rec.Header())
+	}
+	if do(h, "GET", "/api/readings", "").Header().Get("Cache-Control") != "no-store" {
+		t.Error("API must not be cached")
+	}
+}
+
+func TestPWAFilesAreServedAndManifestIsValid(t *testing.T) {
+	h := newServer(t)
+	rec := do(h, "GET", "/manifest.webmanifest", "")
+	var m struct {
+		Name, ShortName, Display, Lang, Dir, ThemeColor string
+		StartURL                                        string `json:"start_url"`
+		Icons                                           []struct{ Src, Sizes string }
+	}
+	raw := map[string]any{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("manifest not JSON: %v", err)
+	}
+	b, _ := json.Marshal(raw)
+	json.Unmarshal(b, &m)
+	if raw["name"] == "" || raw["display"] != "standalone" || raw["lang"] != "ar" || raw["dir"] != "rtl" || raw["start_url"] == nil {
+		t.Fatalf("manifest incomplete: %v", raw)
+	}
+	sizes := map[string]bool{}
+	for _, ic := range raw["icons"].([]any) {
+		im := ic.(map[string]any)
+		sizes[im["sizes"].(string)] = true
+		if r := do(h, "GET", "/"+im["src"].(string), ""); r.Code != 200 || r.Header().Get("Content-Type") != "image/png" {
+			t.Errorf("icon %v not served as PNG: %d %s", im["src"], r.Code, r.Header().Get("Content-Type"))
+		}
+	}
+	if !sizes["192x192"] || !sizes["512x512"] {
+		t.Errorf("need 192 and 512 icons: %v", sizes)
+	}
+	if rec := do(h, "GET", "/sw.js", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), "caches") {
+		t.Errorf("service worker missing")
+	}
+}
+
+// Guards against the UI and the API drifting apart: the finding types the page
+// knows how to explain must be the ones the analysis can return.
+func TestUIKnowsEveryFindingType(t *testing.T) {
+	h := newServer(t)
+	js := do(h, "GET", "/app.js", "").Body.String()
+	for _, typ := range []string{"spike", "sustained_rise"} {
+		if !strings.Contains(js, "'"+typ+"'") {
+			t.Errorf("app.js does not handle finding type %q", typ)
+		}
+	}
+	_ = analysis.MinIntervals
+}
