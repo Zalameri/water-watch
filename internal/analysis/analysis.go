@@ -126,18 +126,19 @@ func detect(iv []Interval) []Finding {
 	}
 
 	// 1) Sustained rise: the latest run is all well above what came before.
+	// Try every possible start of the run (longest run first) and compare it with
+	// the median of the intervals before it. A leak that has already lasted longer
+	// than the normal period would otherwise pull a whole-history median up and hide itself.
 	runStart := n // index where the run starts; n means "no run"
-	if n-RecentRun >= minEarlierCount {
-		earlier := median(perDay[:n-RecentRun])
-		if earlier > 0 && allAtLeast(perDay[n-RecentRun:], earlier*sustainedRatio) {
-			runStart = n - RecentRun
-			for runStart-1 >= minEarlierCount && perDay[runStart-1] >= earlier*sustainedRatio {
-				runStart--
-			}
+	for start := minEarlierCount; start <= n-RecentRun; start++ {
+		earlier := median(perDay[:start])
+		if earlier > 0 && allAtLeast(perDay[start:], earlier*sustainedRatio) {
+			runStart = start
 			findings = append(findings, Finding{
 				Type: "sustained_rise", From: iv[runStart].From, To: iv[n-1].To,
 				PerDay: round3(median(perDay[runStart:])), Baseline: round3(earlier),
 			})
+			break
 		}
 	}
 

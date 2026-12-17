@@ -154,3 +154,31 @@ func ExampleAnalyze() {
 	fmt.Println(r.Findings[0].Type)
 	// Output: sustained_rise
 }
+
+// A leak that has been running for longer than the normal period must still be
+// found: 6 normal intervals followed by 10 elevated ones (the old median-of-everything
+// baseline was pulled up by the leak itself and missed it).
+func TestLongRunningLeakIsStillFlagged(t *testing.T) {
+	usage := append(steady(6), 0.9, 0.92, 0.95, 0.9, 0.93, 0.94, 0.91, 0.95, 0.92, 0.94)
+	res := Analyze(series(3, usage))
+	var found *Finding
+	for i := range res.Findings {
+		if res.Findings[i].Type == "sustained_rise" {
+			found = &res.Findings[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("long-running leak not flagged: %+v", res.Findings)
+	}
+	if found.Baseline > 0.56 {
+		t.Errorf("baseline should be the normal period (about 0.52), got %v", found.Baseline)
+	}
+}
+
+// A steady household that simply has a higher use for the whole history must not
+// be flagged just because the split search tries many start points.
+func TestSteadyHighUsageIsNotALeak(t *testing.T) {
+	if res := Analyze(series(3, steady(14))); len(res.Findings) != 0 {
+		t.Errorf("steady usage flagged: %+v", res.Findings)
+	}
+}
