@@ -192,3 +192,23 @@ func TestUIKnowsEveryFindingType(t *testing.T) {
 	}
 	_ = analysis.MinIntervals
 }
+
+func TestExportCSV(t *testing.T) {
+	h := newServer(t)
+	empty := do(h, "GET", "/api/readings.csv", "")
+	if empty.Code != 200 || empty.Body.String() != "date,value_m3\n" {
+		t.Fatalf("empty export: %d %q", empty.Code, empty.Body)
+	}
+	do(h, "POST", "/api/readings", `{"date":"2026-12-01","value":100.5}`)
+	do(h, "POST", "/api/readings", `{"date":"2026-12-05","value":104}`)
+	rec := do(h, "GET", "/api/readings.csv", "")
+	if got, want := rec.Body.String(), "date,value_m3\n2026-12-01,100.5\n2026-12-05,104\n"; got != want {
+		t.Fatalf("csv = %q, want %q", got, want)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
+		t.Fatalf("content type %q", ct)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatal("export must download as an attachment")
+	}
+}

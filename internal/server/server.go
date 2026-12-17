@@ -3,6 +3,7 @@ package server
 
 import (
 	"embed"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -23,6 +24,7 @@ func New(st *store.Store) http.Handler {
 	s := &server{st: st}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/readings", s.list)
+	mux.HandleFunc("GET /api/readings.csv", s.exportCSV)
 	mux.HandleFunc("POST /api/readings", s.add)
 	mux.HandleFunc("DELETE /api/readings/{id}", s.remove)
 	mux.HandleFunc("GET /api/analysis", s.analyze)
@@ -173,4 +175,22 @@ func (s *server) clearDemo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]int64{"removed": n})
+}
+
+// exportCSV downloads all readings as date,value so the owner keeps a backup in a spreadsheet.
+// Only a date and a number are written, so a cell can never start with = + - @ (formula injection).
+func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
+	rs, err := s.st.List()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="water-readings.csv"`)
+	cw := csv.NewWriter(w)
+	cw.Write([]string{"date", "value_m3"})
+	for _, x := range rs {
+		cw.Write([]string{x.Date, strconv.FormatFloat(x.Value, 'f', -1, 64)})
+	}
+	cw.Flush()
 }

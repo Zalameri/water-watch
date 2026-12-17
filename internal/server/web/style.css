@@ -18,7 +18,7 @@ input { width: 100%; min-height: 44px; padding: 8px 10px; font-size: 1rem; color
 button { min-height: 44px; padding: 8px 16px; font-size: 1rem; border-radius: 10px; border: 1px solid var(--brand); cursor: pointer; }
 button.primary { width: 100%; margin-top: 12px; background: var(--brand); color: var(--brand-ink); font-weight: 700; }
 button.secondary { width: 100%; margin-top: 12px; background: transparent; color: var(--brand); }
-button.link { min-height: 44px; border: 0; background: none; color: var(--brand); text-decoration: underline; padding: 0 4px; }
+a.link, button.link { min-height: 44px; border: 0; background: none; color: var(--brand); text-decoration: underline; padding: 0 4px; }
 button.del { border-color: var(--line); background: transparent; color: var(--warn); min-width: 44px; }
 :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .msg { min-height: 1.5em; margin: 8px 0 0; color: var(--warn); }
@@ -41,3 +41,6 @@ button.del { border-color: var(--line); background: transparent; color: var(--wa
 .tick { fill: var(--muted); font-size: 10px; }
 .disclaimer { color: var(--muted); font-size: .9rem; margin: 16px 0 32px; }
 [hidden] { display: none !important; }
+
+.export { margin: 8px 0 0; }
+a.link { display: inline-flex; align-items: center; }
