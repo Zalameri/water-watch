@@ -6,9 +6,12 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Zalameri/water-watch/internal/analysis"
 	"github.com/Zalameri/water-watch/internal/store"
@@ -26,6 +29,7 @@ func New(st *store.Store) http.Handler {
 	mux.HandleFunc("GET /api/readings", s.list)
 	mux.HandleFunc("GET /api/readings.csv", s.exportCSV)
 	mux.HandleFunc("POST /api/readings", s.add)
+	mux.HandleFunc("POST /api/readings/import", s.importCSV)
 	mux.HandleFunc("DELETE /api/readings/{id}", s.remove)
 	mux.HandleFunc("GET /api/analysis", s.analyze)
 	mux.HandleFunc("POST /api/demo", s.seedDemo)
@@ -193,4 +197,100 @@ func (s *server) exportCSV(w http.ResponseWriter, r *http.Request) {
 		cw.Write([]string{x.Date, strconv.FormatFloat(x.Value, 'f', -1, 64)})
 	}
 	cw.Flush()
+}
+
+const (
+	maxImportBody = 256 << 10 // 256 KB of CSV
+	maxImportRows = 5000
+	maxSkipped    = 20 // how many rejected rows are listed back to the user
+)
+
+type skippedRow struct {
+	Line int    `json:"line"`
+	Code string `json:"code"`
+}
+
+// importCSV reads a CSV body with rows "date,value" (the file exportCSV writes, or a spreadsheet saved as CSV).
+// Each row goes through the same validation as a single reading; bad rows are skipped and reported by line number
+// and code only (their text is never echoed back). Good rows are kept, so a half-bad file still helps.
+func (s *server) importCSV(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxImportBody))
+	if err != nil {
+		writeJSON(w, 413, apiError{Error: "the file is too big (limit 256 KB)", Code: "too_big"})
+		return
+	}
+	text := strings.TrimPrefix(string(raw), "\ufeff") // Excel adds a byte-order mark
+	cr := csv.NewReader(strings.NewReader(text))
+	cr.FieldsPerRecord = -1
+	cr.TrimLeadingSpace = true
+	cr.LazyQuotes = true
+	imported, rows := 0, 0
+	skipped := []skippedRow{}
+	skippedTotal := 0
+	skip := func(line int, code string) {
+		skippedTotal++
+		if len(skipped) < maxSkipped {
+			skipped = append(skipped, skippedRow{Line: line, Code: code})
+		}
+	}
+	for {
+		rec, err := cr.Read()
+		if err == io.EOF {
+			break
+		}
+		line, _ := cr.FieldPos(0)
+		if err != nil {
+			rows++
+			skip(line, "bad_row")
+			continue
+		}
+		if len(rec) == 1 && strings.TrimSpace(rec[0]) == "" {
+			continue // blank line
+		}
+		if rows == 0 && len(rec) >= 1 && !looksLikeDate(rec[0]) {
+			rows++
+			continue // header row such as date,value_m3
+		}
+		rows++
+		if rows > maxImportRows {
+			writeJSON(w, 413, apiError{Error: "too many rows (limit 5000)", Code: "too_many_rows"})
+			return
+		}
+		if len(rec) < 2 {
+			skip(line, "bad_row")
+			continue
+		}
+		v, perr := strconv.ParseFloat(strings.TrimSpace(rec[1]), 64)
+		if perr != nil {
+			skip(line, "bad_value")
+			continue
+		}
+		if _, err := s.st.Add(strings.TrimSpace(rec[0]), v); err != nil {
+			code := "internal"
+			for _, e := range []struct {
+				err  error
+				code string
+			}{
+				{store.ErrBadDate, "bad_date"}, {store.ErrFutureDate, "future_date"}, {store.ErrBadValue, "bad_value"},
+				{store.ErrNotMonotone, "not_monotone"}, {store.ErrDuplicate, "duplicate"},
+			} {
+				if errors.Is(err, e.err) {
+					code = e.code
+				}
+			}
+			if code == "internal" {
+				fail(w, err)
+				return
+			}
+			skip(line, code)
+			continue
+		}
+		imported++
+	}
+	writeJSON(w, 200, map[string]any{"imported": imported, "skipped": skippedTotal, "skippedRows": skipped})
+}
+
+func looksLikeDate(s string) bool {
+	_, err := time.Parse("2006-01-02", strings.TrimSpace(s))
+	return err == nil
 }

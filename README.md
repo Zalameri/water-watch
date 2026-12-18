@@ -15,6 +15,7 @@ in Arabic, when usage looks unusual or like a possible leak.
   - **Sustained rise**: the latest periods are all at least 1.3× the normal use before them, which is the pattern of a leak (a dripping tap, a running cistern). The app tries every possible start of the run, so a leak that has lasted longer than your normal period is still found.
 - Needs at least 7 readings (6 intervals) before it judges anything, and says so.
 - Export: one link downloads all readings as a CSV file (`date,value_m3`) for a backup or a spreadsheet.
+- Import: choose a CSV file (`date,value_m3`, the same file the export writes, or a spreadsheet saved as CSV) and the app adds every valid row. Each row goes through the same checks as a single reading; bad rows (duplicate date, backwards meter, future date, not a number) are skipped and listed by line number. Limits: 256 KB, 5000 rows.
 - Demo mode: one button loads a generated household (about 90 days, one spike, a slow leak at the end); one button removes only the demo rows.
 - Arabic / right-to-left UI, installable as a PWA (manifest, 192/512 icons, service worker for the app shell).
 
@@ -46,7 +47,7 @@ internal/store         SQLite via modernc.org/sqlite (pure Go), parameterised qu
 internal/server        net/http routes + embedded web app (go:embed), security headers (CSP)
 internal/server/web    vanilla JS UI, no build step; user text is inserted with textContent only
 ```
-API: `GET/POST /api/readings`, `DELETE /api/readings/{id}`, `GET /api/analysis?price=`, `GET /api/readings.csv` (download your readings as `date,value_m3`), `POST/DELETE /api/demo`.
+API: `GET/POST /api/readings`, `DELETE /api/readings/{id}`, `GET /api/analysis?price=`, `GET /api/readings.csv` (download your readings as `date,value_m3`), `POST /api/readings/import` (CSV body; answers `{imported, skipped, skippedRows}`), `POST/DELETE /api/demo`.
 
 ## Limits (honest)
 - Single household, no accounts or login: run it for yourself on a trusted network.

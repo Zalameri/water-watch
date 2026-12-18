@@ -212,3 +212,53 @@ func TestExportCSV(t *testing.T) {
 		t.Fatal("export must download as an attachment")
 	}
 }
+
+func TestImportCSV(t *testing.T) {
+	h := newServer(t)
+	body := "\ufeffdate,value_m3\n2026-12-01,100\n2026-12-04,101.5\n\n2026-12-04,102\n2026-12-07,abc\n2026-12-08,50\n2099-01-01,200\nnot-a-date,5\n2026-12-10\n=cmd|' /C calc'!A0,1\n2026-12-10,103\n"
+	rec := do(h, "POST", "/api/readings/import", body)
+	if rec.Code != 200 {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Imported    int `json:"imported"`
+		Skipped     int `json:"skipped"`
+		SkippedRows []struct {
+			Line int    `json:"line"`
+			Code string `json:"code"`
+		} `json:"skippedRows"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Imported != 3 || got.Skipped != 7 {
+		t.Fatalf("imported/skipped = %d/%d, want 3/7: %s", got.Imported, got.Skipped, rec.Body)
+	}
+	wantCodes := []string{"duplicate", "bad_value", "not_monotone", "future_date", "bad_date", "bad_row", "bad_date"}
+	for i, c := range wantCodes {
+		if got.SkippedRows[i].Code != c {
+			t.Errorf("row %d code = %s, want %s", i, got.SkippedRows[i].Code, c)
+		}
+	}
+	if strings.Contains(rec.Body.String(), "cmd") {
+		t.Error("response must not echo the file's text")
+	}
+	// the export of what we imported round-trips into an empty server
+	exp := do(h, "GET", "/api/readings.csv", "").Body.String()
+	h2 := newServer(t)
+	rec2 := do(h2, "POST", "/api/readings/import", exp)
+	if !strings.Contains(rec2.Body.String(), `"imported":3`) {
+		t.Fatalf("round trip: %s", rec2.Body)
+	}
+}
+
+func TestImportCSVLimits(t *testing.T) {
+	h := newServer(t)
+	big := strings.Repeat("2026-12-01,1\n", 20000) // over 256 KB
+	if rec := do(h, "POST", "/api/readings/import", big); rec.Code != 413 {
+		t.Fatalf("big file: %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/api/readings/import", ""); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"imported":0`) {
+		t.Fatalf("empty file: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -44,3 +44,5 @@ button.del { border-color: var(--line); background: transparent; color: var(--wa
 
 .export { margin: 8px 0 0; }
 a.link { display: inline-flex; align-items: center; }
+.link-label { display: block; margin-bottom: 4px; }
+#csv-file { max-width: 100%; min-height: 44px; }

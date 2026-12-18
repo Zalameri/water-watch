@@ -9,6 +9,7 @@ const ERRORS = {
   bad_value: 'القراءة لازم تكون رقم من 0 إلى 10,000,000.',
   not_monotone: 'العداد يزيد دائماً: هذي القراءة ما تتناسب مع القراءات اللي قبلها وبعدها.',
   duplicate: 'عندك قراءة بنفس التاريخ.',
+  bad_row: 'السطر لازم يحتوي تاريخاً وقراءة.',
   bad_json: 'ما قدرت أقرأ البيانات.',
   not_empty: 'البيانات التجريبية تتحمّل فقط إذا ما عندك قراءات.',
 };
@@ -187,6 +188,24 @@ $('add-form').addEventListener('submit', async (ev) => {
 
 $('load-demo').addEventListener('click', async () => { try { await api('POST', '/api/demo'); } catch (e) { $('form-msg').textContent = ERRORS[e.code] || ''; } refresh(); });
 $('clear-demo').addEventListener('click', async () => { await api('DELETE', '/api/demo'); refresh(); });
+$('csv-file').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0];
+  const msg = $('import-msg');
+  msg.textContent = '';
+  if (!file) return;
+  try {
+    const res = await fetch('/api/readings/import', { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: await file.text() });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { msg.textContent = data.code === 'too_big' || data.code === 'too_many_rows' ? 'الملف كبير: الحد 256 كيلوبايت و5000 سطر.' : 'ما قدرت أستورد الملف.'; return; }
+    const lines = data.skippedRows.map((r) => `سطر ${r.line}: ${ERRORS[r.code] || 'سطر غير صالح.'}`);
+    msg.textContent = `تم استيراد ${data.imported} قراءة` + (data.skipped ? `، وتخطّيت ${data.skipped}. ${lines.join(' ')}` : '.');
+    refresh();
+  } catch (e) {
+    msg.textContent = 'ما قدرت أستورد الملف.';
+  } finally {
+    ev.target.value = '';
+  }
+});
 $('price').addEventListener('change', () => { try { localStorage.setItem('ww-price', $('price').value); } catch (e) { /* storage may be blocked */ } refresh(); });
 
 (function init() {

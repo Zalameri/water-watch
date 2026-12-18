@@ -35,6 +35,11 @@
       </form>
       <button id="load-demo" type="button" class="secondary" hidden>جرّبي ببيانات تجريبية</button>
       <p class="export"><a class="link" href="/api/readings.csv" download>نزّلي قراءاتك كملف CSV (نسخة احتياطية)</a></p>
+      <p class="export">
+        <label for="csv-file" class="link-label">استوردي قراءات من ملف CSV (تاريخ، قراءة)</label>
+        <input id="csv-file" type="file" accept=".csv,text/csv">
+        <span id="import-msg" class="msg" role="status"></span>
+      </p>
     </section>
 
     <section aria-labelledby="sum-h">
