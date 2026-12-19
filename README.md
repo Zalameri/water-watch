@@ -7,12 +7,17 @@ in Arabic, when usage looks unusual or like a possible leak.
 
 *Screenshot taken from the running app with the built-in demo data (generated, not real measurements).*
 
+![Daily-use chart with the dashed "usual use" line, demo data](docs/phone-chart.png)
+
+*The daily-use chart (demo data): a dashed line marks your usual use (the median), and flagged periods are red.*
+
 ## What it does
 - Add a meter reading (date + cumulative m³) every few days. The meter only counts up, so readings that go backwards are rejected.
 - Computes average use per day between readings, a monthly estimate, and an optional cost estimate from a price per m³ you type in.
 - **Finds two kinds of problems** and explains them:
   - **Spike**: one period far above your usual use (robust z-score from the median and MAD, and at least 1.5× normal).
   - **Sustained rise**: the latest periods are all at least 1.3× the normal use before them, which is the pattern of a leak (a dripping tap, a running cistern). The app tries every possible start of the run, so a leak that has lasted longer than your normal period is still found.
+- The chart shows daily use per period with a dashed line at your usual use, so you can see why a bar is flagged.
 - Needs at least 7 readings (6 intervals) before it judges anything, and says so.
 - Export: one link downloads all readings as a CSV file (`date,value_m3`) for a backup or a spreadsheet.
 - Import: choose a CSV file (`date,value_m3`, the same file the export writes, or a spreadsheet saved as CSV) and the app adds every valid row. Each row goes through the same checks as a single reading; bad rows (duplicate date, backwards meter, future date, not a number) are skipped and listed by line number. Limits: 256 KB, 5000 rows.

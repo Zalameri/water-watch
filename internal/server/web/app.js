@@ -118,6 +118,16 @@ function renderChart(a) {
     r.append(title);
     svg.append(r);
   });
+  if (a.summary.baseline > 0) {
+    // dashed line at the usual daily use, so a flagged bar is visibly above "normal"
+    const by = H - padB - ((H - padB - padT) * a.summary.baseline) / max;
+    const base = document.createElementNS(NS, 'line');
+    base.setAttribute('x1', '0'); base.setAttribute('x2', String(W));
+    base.setAttribute('y1', String(by)); base.setAttribute('y2', String(by));
+    base.setAttribute('class', 'baseline');
+    base.setAttribute('data-testid', 'baseline');
+    svg.append(base);
+  }
   const axis = document.createElementNS(NS, 'line');
   axis.setAttribute('x1', '0'); axis.setAttribute('x2', String(W));
   axis.setAttribute('y1', String(H - padB)); axis.setAttribute('y2', String(H - padB));
@@ -131,6 +141,11 @@ function renderChart(a) {
     svg.append(t);
   }
   box.append(svg);
+  if (a.summary.baseline > 0) {
+    const cap = el('p', `الخط المتقطع = استهلاكك المعتاد (${nf.format(a.summary.baseline)} م³ باليوم). الأعمدة الحمراء أعلى منه بشكل غير عادي.`, 'chart-note');
+    cap.dir = 'rtl';
+    box.append(cap);
+  }
 }
 
 function renderReadings(list) {

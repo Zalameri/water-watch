@@ -38,6 +38,7 @@ button.del { border-color: var(--line); background: transparent; color: var(--wa
 .bar { fill: var(--brand); }
 .bar.alert { fill: var(--warn); }
 .axis { stroke: var(--line); }
+.baseline { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
 .tick { fill: var(--muted); font-size: 10px; }
 .disclaimer { color: var(--muted); font-size: .9rem; margin: 16px 0 32px; }
 [hidden] { display: none !important; }
@@ -46,3 +47,4 @@ button.del { border-color: var(--line); background: transparent; color: var(--wa
 a.link { display: inline-flex; align-items: center; }
 .link-label { display: block; margin-bottom: 4px; }
 #csv-file { max-width: 100%; min-height: 44px; }
+.chart-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted); }

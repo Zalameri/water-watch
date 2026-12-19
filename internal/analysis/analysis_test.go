@@ -182,3 +182,14 @@ func TestSteadyHighUsageIsNotALeak(t *testing.T) {
 		t.Errorf("steady usage flagged: %+v", res.Findings)
 	}
 }
+
+// The chart draws a "usual use" line from Summary.Baseline, also while there is too little data to judge.
+func TestSummaryBaselineIsMedianEvenWithLittleData(t *testing.T) {
+	r := Analyze(series(3, []float64{0.4, 0.5, 0.9}))
+	if r.Enough {
+		t.Fatal("three intervals are too few to judge")
+	}
+	if r.Summary.Baseline != 0.5 {
+		t.Errorf("baseline should be the median 0.5, got %v", r.Summary.Baseline)
+	}
+}

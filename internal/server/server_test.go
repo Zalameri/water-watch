@@ -105,6 +105,15 @@ func TestDemoFlowEndToEnd(t *testing.T) {
 	if !res.Enough || !res.Demo || len(res.Findings) < 2 {
 		t.Fatalf("demo analysis should be enough, demo and show findings: %+v", res)
 	}
+	// the chart draws a dashed "usual use" line from summary.baseline: it must be sent and sit below the flagged periods
+	if res.Summary.Baseline <= 0 {
+		t.Fatalf("summary.baseline is needed by the chart: %+v", res.Summary)
+	}
+	for _, f := range res.Findings {
+		if res.Summary.Baseline >= f.PerDay {
+			t.Errorf("baseline %v should be below flagged period %+v", res.Summary.Baseline, f)
+		}
+	}
 	if res.MonthlyCost == nil || *res.MonthlyCost <= 0 {
 		t.Fatalf("expected a cost estimate: %+v", res.MonthlyCost)
 	}
