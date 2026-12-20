@@ -237,6 +237,23 @@ const NIGHT = {
   possible_leak: { warn: true, text: (r) => `العداد تحرّك ${nf.format(r.litres)} لتر (${nf.format(r.litresPerHour)} لتر بالساعة) والصنابير مقفلة. افحصي السيفونات والحنفيات وعوامة الخزان. لو استمر هذا الجريان شهر كامل يضيع حوالي ${nf.format(r.monthlyWasteM3)} م³.` },
   likely_leak: { warn: true, text: (r) => `جريان واضح: ${nf.format(r.litresPerHour)} لتر بالساعة بدون استخدام. غالباً تسريب أو عوامة خزان عالقة. لو استمر شهر كامل يضيع حوالي ${nf.format(r.monthlyWasteM3)} م³.` },
 };
+const CHECKS = {
+  toilet: 'السيفون: ضعي نقطة لون أكل في خزان السيفون وانتظري 15 دقيقة بدون ما تسحبين؛ لو اللون نزل للمرحاض فيه تسريب.',
+  tank_float: 'عوامة خزان الماء (السطح أو الأرضي): لو ما تقفل والماء يفيض أو يعبّي باستمرار فهي عالقة.',
+  taps: 'الحنفيات والخراطيم: افحصي قطرات تحت الأحواض ووصلات الغسالة وسخان الماء.',
+  outdoor: 'خارج البيت: خرطوم الحديقة، حنفية الغسيل، المسبح أو أنبوب ظاهر تحت الأرض (رطوبة أو بقعة خضراء بدون سبب).',
+};
+function renderChecks(out, checks) {
+  if (!checks || !checks.length) return;
+  const ul = document.createElement('ul');
+  for (const c of checks) {
+    if (!CHECKS[c]) continue;
+    const li = document.createElement('li');
+    li.textContent = CHECKS[c];
+    ul.appendChild(li);
+  }
+  out.appendChild(ul);
+}
 $('night-form').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const out = $('night-result');
@@ -248,6 +265,7 @@ $('night-form').addEventListener('submit', async (ev) => {
     const r = await api('POST', '/api/night-test', body);
     const info = NIGHT[r.status];
     out.textContent = info.text(r);
+    renderChecks(out, r.checks);
     out.className = info.warn ? 'notice warn' : 'notice';
   } catch (e) {
     out.className = 'notice warn';

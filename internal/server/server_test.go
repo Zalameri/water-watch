@@ -279,8 +279,11 @@ func TestNightTestEndpoint(t *testing.T) {
 		t.Fatalf("night test: %d %s", rec.Code, rec.Body)
 	}
 	var got analysis.NightResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Status != "likely_leak" || got.LitresPerHour != 10 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Status != "likely_leak" || got.LitresPerHour != 10 || len(got.Checks) == 0 {
 		t.Fatalf("got %+v err %v", got, err)
+	}
+	if !strings.Contains(rec.Body.String(), `"checks":["toilet"`) {
+		t.Fatalf("response should list checks, got %s", rec.Body)
 	}
 	// Stateless: nothing was stored.
 	var rs []store.Reading

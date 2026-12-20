@@ -23,6 +23,23 @@ type NightResult struct {
 	Litres         float64 `json:"litres"`
 	LitresPerHour  float64 `json:"litresPerHour"`
 	MonthlyWasteM3 float64 `json:"monthlyWasteM3"` // if the same flow ran for a whole 30-day month
+	// Checks lists where to look first, as language-neutral codes the UI turns into text:
+	// "toilet", "tank_float", "taps", "outdoor". Empty when the meter did not move.
+	Checks []string `json:"checks"`
+}
+
+// checksFor returns the places to inspect, most common cause first. This is a rule of thumb
+// (a toilet that keeps refilling is the usual home leak), not a diagnosis.
+func checksFor(status string) []string {
+	switch status {
+	case "slight":
+		return []string{"toilet"}
+	case "possible_leak":
+		return []string{"toilet", "taps", "tank_float"}
+	case "likely_leak":
+		return []string{"toilet", "tank_float", "taps", "outdoor"}
+	}
+	return []string{}
 }
 
 // NightTest compares the meter before and after a period in which nobody used water.
@@ -51,5 +68,6 @@ func NightTest(startM3, endM3, hours float64) (NightResult, error) {
 		res.Status = "likely_leak"
 	}
 	res.MonthlyWasteM3 = round3(perHour * 24 * daysPerMonth / 1000)
+	res.Checks = checksFor(res.Status)
 	return res, nil
 }

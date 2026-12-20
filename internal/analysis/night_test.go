@@ -49,3 +49,39 @@ func TestNightTestRejectsImpossibleInput(t *testing.T) {
 		}
 	}
 }
+
+func TestNightTestChecks(t *testing.T) {
+	cases := []struct {
+		end   float64
+		first string
+		n     int
+	}{
+		{100.000, "", 0},
+		{100.001, "toilet", 1},
+		{100.024, "toilet", 3},
+		{100.080, "toilet", 4},
+	}
+	for _, c := range cases {
+		got, err := NightTest(100.000, c.end, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Checks == nil || len(got.Checks) != c.n || (c.n > 0 && got.Checks[0] != c.first) {
+			t.Errorf("end %v: checks %v, want %d starting with %q (and never nil, so JSON gives [])", c.end, got.Checks, c.n, c.first)
+		}
+	}
+	// Only the clear leak asks to look outdoors (garden hose, pool, water tank).
+	clear, _ := NightTest(100, 100.08, 8)
+	possible, _ := NightTest(100, 100.024, 8)
+	hasOutdoor := func(cs []string) bool {
+		for _, c := range cs {
+			if c == "outdoor" {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasOutdoor(clear.Checks) || hasOutdoor(possible.Checks) {
+		t.Errorf("outdoor check: clear=%v possible=%v", clear.Checks, possible.Checks)
+	}
+}

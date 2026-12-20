@@ -17,6 +17,7 @@
 ## الملفات المهمة
 - `cmd/water-watch/main.go`: نقطة التشغيل (العنوان `-addr` وملف القاعدة `-db`)
 - `internal/analysis/analysis.go`: الحساب والكشف (دوال نقية سهلة الاختبار)
+9. (تحديث 20 ديسمبر مساءً) **نصائح الفحص:** نتيجة اختبار الليل تعطي الآن قائمة `checks` بأماكن الفحص بالترتيب (السيفون، عوامة الخزان، الحنفيات، وللتسريب الواضح الأنابيب الخارجية)، والواجهة تحوّلها لنصائح عربية. الاختبارات: `TestNightTestChecks` و`TestNightTestEndpoint`.
 - `internal/analysis/night.go`: اختبار الليل
 - `internal/store/store.go`: قاعدة البيانات + بيانات الديمو
 - `internal/server/server.go`: المسارات والـ headers الأمنية
