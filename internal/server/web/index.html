@@ -59,6 +59,21 @@
       <div id="chart" class="chart" dir="ltr"></div>
     </section>
 
+    <section aria-labelledby="night-h">
+      <h2 id="night-h">اختبار الليل</h2>
+      <p class="hint">اقفلي كل الصنابير ولا تستخدمين الماء، سجّلي قراءة العداد، وبعد كم ساعة (مثلاً الصبح) سجّلي قراءة ثانية. إذا تحرّك العداد فالماء يجري في مكان ما.</p>
+      <form id="night-form" novalidate>
+        <label for="night-start">القراءة الأولى (م³)</label>
+        <input id="night-start" type="number" inputmode="decimal" step="0.001" min="0" required>
+        <label for="night-end">القراءة الثانية (م³)</label>
+        <input id="night-end" type="number" inputmode="decimal" step="0.001" min="0" required>
+        <label for="night-hours">كم ساعة بين القراءتين؟ (من 1 إلى 24)</label>
+        <input id="night-hours" type="number" inputmode="decimal" step="0.5" min="1" max="24" value="8" required>
+        <button type="submit" class="primary">افحصي</button>
+      </form>
+      <p id="night-result" class="notice" role="status" hidden></p>
+    </section>
+
     <section aria-labelledby="list-h">
       <h2 id="list-h">القراءات</h2>
       <ul id="readings" class="readings"></ul>

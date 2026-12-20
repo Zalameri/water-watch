@@ -48,3 +48,4 @@ a.link { display: inline-flex; align-items: center; }
 .link-label { display: block; margin-bottom: 4px; }
 #csv-file { max-width: 100%; min-height: 44px; }
 .chart-note { margin: 6px 0 0; font-size: 0.85rem; color: var(--muted); }
+.hint { color: var(--muted); font-size: .95rem; margin: 0 0 4px; }

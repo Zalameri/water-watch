@@ -229,3 +229,30 @@ $('price').addEventListener('change', () => { try { localStorage.setItem('ww-pri
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   refresh();
 })();
+
+// Night test: stateless, nothing is saved. Two meter readings with every tap closed.
+const NIGHT = {
+  none: { warn: false, text: () => 'العداد ما تحرّك. ما فيه علامة على تسريب في هذي الفترة.' },
+  slight: { warn: false, text: (r) => `تحرّك قليلاً (${nf.format(r.litres)} لتر). غالباً تقريب العداد أو سيفون يستقر، أعيدي الاختبار لفترة أطول للتأكد.` },
+  possible_leak: { warn: true, text: (r) => `العداد تحرّك ${nf.format(r.litres)} لتر (${nf.format(r.litresPerHour)} لتر بالساعة) والصنابير مقفلة. افحصي السيفونات والحنفيات وعوامة الخزان. لو استمر هذا الجريان شهر كامل يضيع حوالي ${nf.format(r.monthlyWasteM3)} م³.` },
+  likely_leak: { warn: true, text: (r) => `جريان واضح: ${nf.format(r.litresPerHour)} لتر بالساعة بدون استخدام. غالباً تسريب أو عوامة خزان عالقة. لو استمر شهر كامل يضيع حوالي ${nf.format(r.monthlyWasteM3)} م³.` },
+};
+$('night-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const out = $('night-result');
+  const body = { start: $('night-start').valueAsNumber, end: $('night-end').valueAsNumber, hours: $('night-hours').valueAsNumber };
+  out.hidden = false;
+  out.className = 'notice';
+  if (![body.start, body.end, body.hours].every(Number.isFinite)) { out.textContent = 'اكتبي القراءتين وعدد الساعات.'; return; }
+  try {
+    const r = await api('POST', '/api/night-test', body);
+    const info = NIGHT[r.status];
+    out.textContent = info.text(r);
+    out.className = info.warn ? 'notice warn' : 'notice';
+  } catch (e) {
+    out.className = 'notice warn';
+    out.textContent = e.code === 'bad_night_test'
+      ? 'القراءة الثانية لازم تكون أكبر أو تساوي الأولى، والفترة بين ساعة و24 ساعة.'
+      : 'ما قدرت أفحص، جرّبي مرة ثانية.';
+  }
+});

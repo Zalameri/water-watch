@@ -271,3 +271,39 @@ func TestImportCSVLimits(t *testing.T) {
 		t.Fatalf("empty file: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestNightTestEndpoint(t *testing.T) {
+	h := newServer(t)
+	rec := do(h, "POST", "/api/night-test", `{"start":412.300,"end":412.380,"hours":8}`)
+	if rec.Code != 200 {
+		t.Fatalf("night test: %d %s", rec.Code, rec.Body)
+	}
+	var got analysis.NightResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Status != "likely_leak" || got.LitresPerHour != 10 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	// Stateless: nothing was stored.
+	var rs []store.Reading
+	json.Unmarshal(do(h, "GET", "/api/readings", "").Body.Bytes(), &rs)
+	if len(rs) != 0 {
+		t.Fatalf("night test must not save readings, got %d", len(rs))
+	}
+}
+
+func TestNightTestEndpointErrors(t *testing.T) {
+	h := newServer(t)
+	cases := []struct{ name, body, code string }{
+		{"not json", `x`, "bad_json"},
+		{"unknown field", `{"start":1,"end":2,"hours":8,"x":1}`, "bad_json"},
+		{"meter went backwards", `{"start":10,"end":9,"hours":8}`, "bad_night_test"},
+		{"too short", `{"start":10,"end":10,"hours":0.2}`, "bad_night_test"},
+	}
+	for _, c := range cases {
+		rec := do(h, "POST", "/api/night-test", c.body)
+		var e apiError
+		json.Unmarshal(rec.Body.Bytes(), &e)
+		if rec.Code != 400 || e.Code != c.code {
+			t.Errorf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+	}
+}

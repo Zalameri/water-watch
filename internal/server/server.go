@@ -32,6 +32,7 @@ func New(st *store.Store) http.Handler {
 	mux.HandleFunc("POST /api/readings/import", s.importCSV)
 	mux.HandleFunc("DELETE /api/readings/{id}", s.remove)
 	mux.HandleFunc("GET /api/analysis", s.analyze)
+	mux.HandleFunc("POST /api/night-test", s.nightTest)
 	mux.HandleFunc("POST /api/demo", s.seedDemo)
 	mux.HandleFunc("DELETE /api/demo", s.clearDemo)
 	sub, _ := fs.Sub(webFS, "web")
@@ -293,4 +294,26 @@ func (s *server) importCSV(w http.ResponseWriter, r *http.Request) {
 func looksLikeDate(s string) bool {
 	_, err := time.Parse("2006-01-02", strings.TrimSpace(s))
 	return err == nil
+}
+
+// nightTest is stateless: nothing is saved. The user reads the meter before bed and again in the morning
+// (with every tap closed) and sends both readings and the hours between them.
+func (s *server) nightTest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Start float64 `json:"start"`
+		End   float64 `json:"end"`
+		Hours float64 `json:"hours"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		writeJSON(w, 400, apiError{Error: "body must be JSON like {\"start\":412.3,\"end\":412.31,\"hours\":8}", Code: "bad_json"})
+		return
+	}
+	res, err := analysis.NightTest(in.Start, in.End, in.Hours)
+	if err != nil {
+		writeJSON(w, 400, apiError{Error: err.Error(), Code: "bad_night_test"})
+		return
+	}
+	writeJSON(w, 200, res)
 }

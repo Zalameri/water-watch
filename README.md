@@ -21,6 +21,7 @@ in Arabic, when usage looks unusual or like a possible leak.
 - Needs at least 7 readings (6 intervals) before it judges anything, and says so.
 - Export: one link downloads all readings as a CSV file (`date,value_m3`) for a backup or a spreadsheet.
 - Import: choose a CSV file (`date,value_m3`, the same file the export writes, or a spreadsheet saved as CSV) and the app adds every valid row. Each row goes through the same checks as a single reading; bad rows (duplicate date, backwards meter, future date, not a number) are skipped and listed by line number. Limits: 256 KB, 5000 rows.
+- Night test: read the meter, keep every tap closed for 1 to 24 hours, read it again. The app turns the movement into litres per hour and says none / slight / possible leak / likely leak, plus what the same flow would waste in a month. Nothing is saved. The thresholds (1 and 5 litres per hour) are rough rules of thumb chosen by the author, not a plumbing standard.
 - Demo mode: one button loads a generated household (about 90 days, one spike, a slow leak at the end); one button removes only the demo rows.
 - Arabic / right-to-left UI, installable as a PWA (manifest, 192/512 icons, service worker for the app shell).
 
@@ -47,12 +48,12 @@ body limits, security headers, manifest and icons, demo flow end to end). CI run
 ## Architecture
 ```
 cmd/water-watch        main: flags, http.Server with timeouts
-internal/analysis      pure functions: Intervals(), Analyze()  (no I/O, easy to test)
+internal/analysis      pure functions: Intervals(), Analyze(), NightTest()  (no I/O, easy to test)
 internal/store         SQLite via modernc.org/sqlite (pure Go), parameterised queries, demo data
 internal/server        net/http routes + embedded web app (go:embed), security headers (CSP)
 internal/server/web    vanilla JS UI, no build step; user text is inserted with textContent only
 ```
-API: `GET/POST /api/readings`, `DELETE /api/readings/{id}`, `GET /api/analysis?price=`, `GET /api/readings.csv` (download your readings as `date,value_m3`), `POST /api/readings/import` (CSV body; answers `{imported, skipped, skippedRows}`), `POST/DELETE /api/demo`.
+API: `GET/POST /api/readings`, `DELETE /api/readings/{id}`, `GET /api/analysis?price=`, `POST /api/night-test` (`{start,end,hours}`, stateless), `GET /api/readings.csv` (download your readings as `date,value_m3`), `POST /api/readings/import` (CSV body; answers `{imported, skipped, skippedRows}`), `POST/DELETE /api/demo`.
 
 ## Limits (honest)
 - Single household, no accounts or login: run it for yourself on a trusted network.
