@@ -1,7 +1,7 @@
 // Caches the app shell so the page opens offline. API data is never cached:
 // without the server, the page shows an offline message instead of stale numbers.
-const CACHE = 'water-watch-shell-v6';
-const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'water-watch-shell-v7';
+const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -22,6 +22,6 @@ self.addEventListener('fetch', (e) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return res;
-    }).catch(() => caches.match(e.request).then((hit) => hit || caches.match('/index.html')))
+    }).catch(() => caches.match(e.request).then((hit) => hit || caches.match('/')))
   );
 });

@@ -310,3 +310,53 @@ func TestNightTestEndpointErrors(t *testing.T) {
 		}
 	}
 }
+
+// Every tip code the night test can return must have Arabic text in the page,
+// otherwise the user would see an empty list item.
+func TestUIHasTextForEveryNightCheck(t *testing.T) {
+	h := newServer(t)
+	js := do(h, "GET", "/app.js", "").Body.String()
+	seen := map[string]bool{}
+	for _, diffM3 := range []float64{0.0005, 0.016, 0.08} { // slight, possible, likely (8 h)
+		r, err := analysis.NightTest(100, 100+diffM3, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range r.Checks {
+			seen[c] = true
+			if !strings.Contains(js, "  "+c+": '") {
+				t.Errorf("app.js has no text for check %q", c)
+			}
+		}
+	}
+	if len(seen) != 4 {
+		t.Errorf("expected the four tip codes to be exercised, got %v", seen)
+	}
+}
+
+// The service worker pre-caches a fixed list. A file that is listed but missing would make
+// install fail (no offline mode at all), so every entry must be served by the app.
+func TestServiceWorkerShellEntriesExist(t *testing.T) {
+	h := newServer(t)
+	sw := do(h, "GET", "/sw.js", "").Body.String()
+	start := strings.Index(sw, "const SHELL = [")
+	end := strings.Index(sw[start:], "];")
+	if start < 0 || end < 0 {
+		t.Fatal("SHELL list not found in sw.js")
+	}
+	list := sw[start+len("const SHELL = [") : start+end]
+	n := 0
+	for _, part := range strings.Split(list, ",") {
+		p := strings.Trim(strings.TrimSpace(part), "'")
+		if p == "" {
+			continue
+		}
+		n++
+		if rec := do(h, "GET", p, ""); rec.Code != 200 {
+			t.Errorf("sw.js caches %q but the server answers %d", p, rec.Code)
+		}
+	}
+	if n < 5 {
+		t.Errorf("shell list looks too short: %d entries", n)
+	}
+}
