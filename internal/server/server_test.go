@@ -200,6 +200,9 @@ func TestUIKnowsEveryFindingType(t *testing.T) {
 		}
 	}
 	_ = analysis.MinIntervals
+	if !strings.Contains(js, "f.extraMonthly") {
+		t.Error("app.js does not show the extraMonthly projection the API sends")
+	}
 }
 
 func TestExportCSV(t *testing.T) {

@@ -16,7 +16,7 @@ in Arabic, when usage looks unusual or like a possible leak.
 - Computes average use per day between readings, a monthly estimate, and an optional cost estimate from a price per m³ you type in.
 - **Finds two kinds of problems** and explains them:
   - **Spike**: one period far above your usual use (robust z-score from the median and MAD, and at least 1.5× normal).
-  - **Sustained rise**: the latest periods are all at least 1.3× the normal use before them, which is the pattern of a leak (a dripping tap, a running cistern). The app tries every possible start of the run, so a leak that has lasted longer than your normal period is still found.
+  - **Sustained rise**: the latest periods are all at least 1.3× the normal use before them, which is the pattern of a leak (a dripping tap, a running cistern). The app tries every possible start of the run, so a leak that has lasted longer than your normal period is still found. The finding also carries `extraMonthly`: how many m³ a month the rise adds if it continues ((usage per day − normal) × 30), shown in the Arabic text. A one-off spike is not projected forward.
 - The chart shows daily use per period with a dashed line at your usual use, so you can see why a bar is flagged.
 - Needs at least 7 readings (6 intervals) before it judges anything, and says so.
 - Export: one link downloads all readings as a CSV file (`date,value_m3`) for a backup or a spreadsheet.

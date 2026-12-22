@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"fmt"
+	"math"
 	"testing"
 	"time"
 )
@@ -191,5 +192,26 @@ func TestSummaryBaselineIsMedianEvenWithLittleData(t *testing.T) {
 	}
 	if r.Summary.Baseline != 0.5 {
 		t.Errorf("baseline should be the median 0.5, got %v", r.Summary.Baseline)
+	}
+}
+
+func TestSustainedRiseCarriesMonthlyExtra(t *testing.T) {
+	r := Analyze(series(3, append(steady(15), 0.9, 0.95, 0.92, 0.94)))
+	f := r.Findings[0]
+	want := math.Round((f.PerDay-f.Baseline)*30*1000) / 1000
+	if f.ExtraMonthly <= 0 || f.ExtraMonthly != want {
+		t.Errorf("ExtraMonthly = %v, want %v (perDay %v, baseline %v)", f.ExtraMonthly, want, f.PerDay, f.Baseline)
+	}
+}
+
+func TestSpikeIsNotProjectedForward(t *testing.T) {
+	usage := steady(15)
+	usage[7] = 3.0
+	r := Analyze(series(3, usage))
+	if len(r.Findings) != 1 || r.Findings[0].Type != "spike" {
+		t.Fatalf("want one spike, got %+v", r.Findings)
+	}
+	if r.Findings[0].ExtraMonthly != 0 {
+		t.Errorf("a one-off spike must not carry a monthly projection: %+v", r.Findings[0])
 	}
 }

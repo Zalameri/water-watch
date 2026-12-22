@@ -49,6 +49,9 @@ type Finding struct {
 	To       string  `json:"to"`
 	PerDay   float64 `json:"perDay"`
 	Baseline float64 `json:"baseline"`
+	// ExtraMonthly is how many m³ a month the rise costs if it carries on: (perDay - baseline) * 30.
+	// Only set for "sustained_rise"; a one-off spike is not projected forward.
+	ExtraMonthly float64 `json:"extraMonthly,omitempty"`
 }
 
 // Summary holds the headline numbers.
@@ -138,6 +141,8 @@ func detect(iv []Interval) []Finding {
 				Type: "sustained_rise", From: iv[runStart].From, To: iv[n-1].To,
 				PerDay: round3(median(perDay[runStart:])), Baseline: round3(earlier),
 			})
+			last := &findings[len(findings)-1]
+			last.ExtraMonthly = round3((last.PerDay - last.Baseline) * daysPerMonth)
 			break
 		}
 	}
