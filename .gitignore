@@ -2,3 +2,4 @@
 *.db-journal
 /water-watch
 /bin/
+node_modules/

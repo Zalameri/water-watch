@@ -1,0 +1,16 @@
+{
+  "name": "water-watch-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser smoke test for Water Watch (the app itself is Go; Node is only used for this test)",
+  "scripts": {
+    "e2e": "node e2e/smoke.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

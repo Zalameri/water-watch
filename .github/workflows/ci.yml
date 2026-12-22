@@ -14,3 +14,9 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
       - run: go build ./cmd/water-watch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e

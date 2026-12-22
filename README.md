@@ -43,7 +43,15 @@ go vet ./... && go test ./...
 ```
 Covers the statistics (table-style cases for spikes, sustained rises, irregular gaps, too little data), the store (validation,
 monotone check, duplicates, SQL-injection string, idempotent migration, demo seed/clear) and the HTTP API (status codes,
-body limits, security headers, manifest and icons, demo flow end to end). CI runs gofmt, vet, test and build.
+body limits, security headers, manifest and icons, demo flow end to end). CI runs gofmt, vet, test and build, then a browser smoke test.
+
+Browser smoke test (Playwright, real Chromium at 360 px width, real server with a throw-away database): loads the demo data and
+expects a finding, checks the page does not scroll sideways, clears the demo rows, saves a reading and finds it after a reload,
+checks a backwards reading is refused, and runs the night test and expects the "where to look first" list. Needs Go and Node 20+:
+```
+npm ci && npx playwright install chromium && npm run e2e
+```
+Node is used only for this test; the app itself is Go.
 
 ## Architecture
 ```
